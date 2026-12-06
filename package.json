@@ -1,0 +1,13 @@
+{
+  "name": "the-clear-path",
+  "version": "1.0.0",
+  "private": true,
+  "description": "The Clear Path - Contractor Grievance Redressal System",
+  "scripts": {
+    "start": "concurrently \"npm run start --prefix backend\" \"npm run dev --prefix frontend\"",
+    "test": "npm run test --prefix backend && npm run build --prefix frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

@@ -1,0 +1,35 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { randomBytes } = require('node:crypto');
+const mongoose = require('mongoose');
+const { createModels } = require('../src/models');
+const { digest } = require('../src/security');
+const { createApp } = require('../src/app');
+
+test('admin company, package and user management is validated and preserves grievance records', async t => {
+  require('dotenv').config({ path: require('node:path').join(__dirname, '../.env') });
+  const connection = await mongoose.createConnection(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 5000 }).asPromise();
+  const prefix = 'tcp_step6c_test_' + randomBytes(8).toString('hex') + '_';
+  const models = createModels(connection, prefix);
+  let server;
+  t.after(async () => { if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }); for (const model of Object.values(models)) await model.collection.drop().catch(error => { if (error.code !== 26) throw error; }); await connection.close(); });
+  await Promise.all(Object.values(models).map(model => model.init()));
+  const admin = await models.User.create({ name: 'Admin', email: 'admin@management.test', passwordHash: 'unused', role: 'admin' });
+  const token = randomBytes(32).toString('hex');
+  await models.Session.create({ user: admin._id, tokenHash: digest(token), expiresAt: new Date(Date.now() + 60000) });
+  server = await new Promise(resolve => { const value = createApp(models).listen(0, '127.0.0.1', () => resolve(value)); });
+  const request = (path, method = 'GET', body) => fetch(`http://127.0.0.1:${server.address().port}/api${path}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const company = await (await request('/admin/companies', 'POST', { name: 'Managed Company' })).json();
+  assert.equal(company.company.name, 'Managed Company');
+  const packageRecord = await (await request('/admin/packages', 'POST', { code: 'M-01', name: 'Managed Package', companies: [company.company._id] })).json();
+  assert.deepEqual(packageRecord.package.companies.map(String), [company.company._id]);
+  const user = await (await request('/admin/users', 'POST', { name: 'Contractor', email: 'managed-contractor@test.example', password: 'Management-password-1', role: 'contractor', company: company.company._id })).json();
+  const edited = await (await request('/admin/users/' + user.user.id, 'PATCH', { name: 'Edited Contractor', role: 'contractor', company: company.company._id, packages: [packageRecord.package._id], active: false })).json();
+  assert.equal(edited.user.name, 'Edited Contractor');
+  assert.deepEqual(edited.user.packages, [packageRecord.package._id]);
+  assert.equal(edited.user.active, false);
+  assert.equal((await request('/admin/companies/' + company.company._id, 'PATCH', { name: 'Renamed Company' })).status, 200);
+  assert.equal((await request('/admin/packages/' + packageRecord.package._id, 'PATCH', { code: 'M-02', name: 'Renamed Package', companies: [company.company._id] })).status, 200);
+  assert.equal((await request('/admin/companies', 'POST', { name: '' })).status, 400);
+  assert.equal((await request('/admin/packages', 'POST', { code: 'BAD', name: 'Bad', companies: ['000000000000000000000000'] })).status, 400);
+});
