@@ -27,6 +27,10 @@ Contractors may dispute a resolution within the common 10-day window; automatic 
 
 Selected Assignment 2 variant: **Variant A**. A grievance amount strictly greater than ₹25,00,000 starts at the configured Level 2 officer and receives the Level 2 five-working-day SLA. Amounts at or below the threshold, and grievances without an amount, use normal Level 1 routing. Variants B, C and D are not implemented.
 
+The effective receipt date is day zero. Exactly 18:00 IST keeps that working date; later or nonworking receipts move to the next working date. A deadline is missed only after it passes. Escalations use the missed deadline, not the worker restart time. Reopening retains the deadline; holiday edits do not rewrite existing deadlines. Contractor waits extend the current deadline by the working-day fraction paused, preserving the original deadline.
+
+The background worker runs independently of browser requests. Business changes persist their audit and notification events with the source record; retries use unique event keys to avoid duplicate deliveries. Email notifications are recorded in the outbox, not sent by SMTP.
+
 ## Local setup
 
 1. Install Node.js 22+, npm and MongoDB.
@@ -50,6 +54,19 @@ Open `http://localhost:5173`. The API health check is `GET http://localhost:8000
 
 For separate terminals, use `npm run start --prefix backend` and `npm run dev --prefix frontend`. Do not start duplicate processes on ports 8000 or 5173.
 
+## First administrator
+
+From the project root, run this PowerShell sequence. It prompts without echoing the password and does not put it in command history. It creates a new admin only; it never replaces an existing user. No demo credentials or admin accounts are created automatically.
+
+```powershell
+$adminName = Read-Host 'Administrator name'
+$adminEmail = Read-Host 'Administrator email'
+$adminSecret = Read-Host 'Password (12–128 characters)' -AsSecureString
+$adminCredential = [System.Net.NetworkCredential]::new('', $adminSecret)
+@{ name = $adminName; email = $adminEmail; password = $adminCredential.Password } | ConvertTo-Json -Compress | node backend/scripts/create-admin.js
+Remove-Variable adminSecret,adminCredential
+```
+
 ## Main API areas
 
 All protected routes use `Authorization: Bearer <session token>`.
@@ -68,10 +85,13 @@ Only in development, an admin can view, set, advance and reset the persisted tes
 
 ## Verification evidence
 
+With MongoDB running, use `npm test --prefix backend` for backend checks and `npm run build --prefix frontend` for the production build. The optional browser fixture uses temporary ports and per-run collections; enter `stop` in its terminal for targeted cleanup. Never drop a shared database to remove test data.
+
+
 The recorded project verification includes 29 backend tests, a passing frontend production build, focused dashboard/SLA/activity checks, and the isolated Step 16 tests for PDF acknowledgement, rating authorization/duplicate rejection and company-scoped CSV export. The latest full suite is not rerun as part of submission documentation.
 
 ## Security and repository hygiene
 
 Do not commit passwords, tokens or environment files. `.gitignore` excludes `backend/.env`, frontend environment files, `DEMO_CREDENTIALS.md`, dependencies, build output and logs. Use the ignored demo credentials only for local QA and never publish them.
 
-For the classroom walkthrough, see [DEMO_GUIDE.md](DEMO_GUIDE.md). Step-specific implementation notes are in [backend/STEP1.md](backend/STEP1.md), [backend/STEP2.md](backend/STEP2.md), [backend/STEP3.md](backend/STEP3.md), [backend/STEP4.md](backend/STEP4.md), [frontend/STEP5.md](frontend/STEP5.md), [frontend/STEP6D_FINAL.md](frontend/STEP6D_FINAL.md) and [frontend/STEP7_FINAL_QA.md](frontend/STEP7_FINAL_QA.md).
+For the classroom walkthrough, see [DEMO_GUIDE.md](DEMO_GUIDE.md).
